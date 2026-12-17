@@ -517,18 +517,36 @@ async function load() {
 
 async function runLoad(tickers, period, btn) {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  let done = 0;
-  const results = await pool(tickers, 4, async (sym, idx) => {
-    await sleep(idx * 250);
-    try {
-      const res = await fetchChart(sym, period.range, period.interval);
-      done++;
-      statusEl.textContent = "Scaricati " + done + "/" + tickers.length + "…";
-      return buildRow(sym, res);
-    } catch (e) {
-      done++;
-      return { symbol: sym, name: "— non disponibile —", price: null, currency: "", pct: null, low: null, high: null, closes: [] };
-    }
+  const chunks = [];
+  for (let i = 0; i < tickers.length; i += 12) chunks.push(tickers.slice(i, i + 12));
+
+  const bySym = {};
+  let chunksDone = 0;
+  await Promise.allSettled(chunks.map(async (chunk, ci) => {
+    await sleep(ci * 200);
+    const url = "https://query1.finance.yahoo.com/v7/finance/spark?symbols=" + encodeURIComponent(chunk.join(",")) +
+      "&range=" + period.range + "&interval=" + period.interval + "&includePrePost=false";
+    const j = await fetchJSON(url);
+    const arr = (j.spark && j.spark.result) || [];
+    arr.forEach(r => { if (r.response && r.response[0]) bySym[r.symbol] = r.response[0]; });
+    chunksDone++;
+    statusEl.textContent = "Scaricati ~" + Math.min(chunksDone * 12, tickers.length) + "/" + tickers.length + " titoli (richiesta raggruppata)…";
+  }));
+
+  const missing = tickers.filter(t => !bySym[t]);
+  if (missing.length) {
+    statusEl.textContent = "Recupero " + missing.length + " simbolo/i singolarmente…";
+    await pool(missing, 4, async (sym, idx) => {
+      await sleep(idx * 150);
+      try {
+        bySym[sym] = await fetchChart(sym, period.range, period.interval);
+      } catch (e) {}
+    });
+  }
+
+  const results = tickers.map(sym => {
+    if (bySym[sym]) return buildRow(sym, bySym[sym]);
+    return { symbol: sym, name: "— non disponibile —", price: null, currency: "", pct: null, low: null, high: null, closes: [], series: [], color: "#8b949e", hidden: false };
   });
 
   rows = results;
