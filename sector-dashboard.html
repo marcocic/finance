@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Settori — Titoli Principali</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #2d333b;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #4493f8;
+    --green: #3fb950;
+    --red: #f85149;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .container { max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 0.85rem; margin-bottom: 20px; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px; margin-bottom: 16px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  select, input[type="text"] {
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; font-size: 0.9rem; min-width: 180px;
+  }
+  select:focus, input:focus { outline: none; border-color: var(--accent); }
+  button {
+    background: var(--accent); color: #fff; border: none;
+    border-radius: 6px; padding: 9px 16px; font-size: 0.9rem;
+    font-weight: 600; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  button.secondary { background: var(--panel); border: 1px solid var(--border); color: var(--text); }
+  .status { margin: 8px 0 16px; font-size: 0.85rem; color: var(--muted); min-height: 1.2em; }
+  .status.error { color: var(--red); }
+  .summary {
+    display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
+  }
+  .chip {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px; min-width: 130px;
+  }
+  .chip .label { font-size: 0.7rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
+  .chip .value { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+  .table-wrap {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; overflow-x: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th {
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); cursor: pointer; user-select: none;
+  }
+  th:hover { color: var(--text); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(68, 147, 248, 0.05); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.num { text-align: right; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  .sym { font-weight: 700; }
+  .name { color: var(--muted); font-size: 0.82rem; }
+  .cur { color: var(--muted); font-size: 0.75rem; margin-left: 4px; }
+  .sparkline { display: block; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .footer { margin-top: 16px; font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+  .sort-arrow { font-size: 0.7rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Dashboard Settori</h1>
+  <div class="subtitle">Titoli principali per settore — dati Yahoo Finance (ritardo fino a ~15 min, mercati USA ed europei/asiatici in orari di negoziazione)</div>
+
+  <div class="controls">
+    <div class="field">
+      <label for="sector">Settore</label>
+      <select id="sector"></select>
+    </div>
+    <div class="field">
+      <label for="period">Punto di partenza (performance dal)</label>
+      <select id="period">
+        <option value="1D">1 giorno (chiusura precedente)</option>
+        <option value="5D">5 giorni</option>
+        <option value="1M">1 mese</option>
+        <option value="3M">3 mesi</option>
+        <option value="6M">6 mesi</option>
+        <option value="YTD">Inizio anno (YTD)</option>
+        <option value="1Y">1 anno</option>
+        <option value="5Y">5 anni</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="addTicker">Aggiungi ticker (opzionale)</label>
+      <input type="text" id="addTicker" placeholder="es. ENI.MI, TSLA, BMW.DE" style="min-width:160px">
+    </div>
+    <button id="addBtn" class="secondary">Aggiungi</button>
+    <button id="refreshBtn">Aggiorna dati</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="summary" id="summary" style="display:none">
+    <div class="chip"><div class="label">Titoli caricati</div><div class="value" id="sumCount">—</div></div>
+    <div class="chip"><div class="label">Migliore</div><div class="value" id="sumBest">—</div></div>
+    <div class="chip"><div class="label">Peggiore</div><div class="value" id="sumWorst">—</div></div>
+    <div class="chip"><div class="label">Performance media</div><div class="value" id="sumAvg">—</div></div>
+  </div>
+
+  <div class="table-wrap">
+    <table id="table" style="display:none">
+      <thead>
+        <tr>
+          <th data-key="symbol">Ticker <span class="sort-arrow"></span></th>
+          <th data-key="name">Nome <span class="sort-arrow"></span></th>
+          <th class="num" data-key="price">Prezzo <span class="sort-arrow"></span></th>
+          <th class="num" data-key="pct">Perf. periodo <span class="sort-arrow"></span></th>
+          <th class="num" data-key="low">Min periodo <span class="sort-arrow"></span></th>
+          <th class="num" data-key="high">Max periodo <span class="sort-arrow"></span></th>
+          <th>Andamento</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="empty" id="empty">Seleziona un settore e premi «Aggiorna dati».</div>
+  </div>
+
+  <div class="footer">
+    Fonte: Yahoo Finance (chart API) via proxy CORS pubblico — i dati sono ritardati e vanno verificati sulle fonti ufficiali prima di qualsiasi decisione.
+    Il file funziona interamente in locale nel browser: nessun dato viene salvato o inviato ad altri server oltre ai proxy di fetch e a Yahoo.
+    Nota: se i proxy pubblici sono sovraccarichi, i dati possono metterci qualche secondo o fallire: riprova.
+  </div>
+</div>
+
+<script>
+"use strict";
+
+const SECTORS = {
+  automotive: {
+    label: "Automotive",
+    tickers: ["TSLA","TM","F","GM","RACE","MBG.DE","VOW3.DE","BMW.DE","POR3.DE","STLA","RNO.PA","7203.T","7267.T","HMC","NIO","LI","BYDDY"]
+  },
+  banche: {
+    label: "Banche",
+    tickers: ["JPM","BAC","WFC","C","GS","MS","HSBA.L","BNP.PA","ACA.PA","GLE.PA","ISP.MI","UCG.MI","PMI.MI","SAN.MC","DBK.DE","UBSG.SW","INGA.AS","8306.T","BIRG.MI"]
+  },
+  metalli: {
+    label: "Metalli & Commodities",
+    tickers: ["BHP","RIO","VALE","GLEN.L","AAL.L","FCX","NEM","AA","SCCO","TECK","NUE","STLD","X","GLD","SLV","USO","DBC","PAAS","WPM"]
+  },
+  staples: {
+    label: "Consumer Staples",
+    tickers: ["PG","KO","PEP","WMT","COST","MDLZ","PM","MO","CL","KMB","UNA.AS","OR.PA","NSRGY","BUD","DEO","UL","GIS","K"]
+  },
+  energia: {
+    label: "Energia",
+    tickers: ["XOM","CVX","COP","OXY","SLB","EOG","PSX","SHEL","TTE","BP","ENI.MI","E.PA","EQNR","PBR","CNQ","SU","ENEL.MI","TRN.MI","5020.T"]
+  },
+  tecnologia: {
+    label: "Tecnologia",
+    tickers: ["AAPL","MSFT","NVDA","GOOGL","AMZN","META","AVGO","TSM","ASML","SAP","ORCL","CRM","ADBE","AMD","INTC","QCOM","TXN","STM.PA","IFX.DE"]
+  },
+  farma: {
+    label: "Salute & Farma",
+    tickers: ["LLY","JNJ","PFE","MRK","ABBV","TMO","ABT","DHR","ROG.SW","NOVN.SW","AZN","SNY.PA","NVO","GSK.L","RHHBY","MRNA","BNTX"]
+  },
+  lusso: {
+    label: "Lusso & Retail",
+    tickers: ["MC.PA","RMS.PA","KER.PA","CFR.SW","MONC.MI","BRBY.L","TIF","LVMHY","TJX","NKE","ADS.DE","PUM.DE"]
+  }
+};
+
+const PERIODS = {
+  "1D": { range: "1d",  interval: "5m"  },
+  "5D": { range: "5d",  interval: "15m" },
+  "1M": { range: "1mo", interval: "1d"  },
+  "3M": { range: "3mo", interval: "1d"  },
+  "6M": { range: "6mo", interval: "1d"  },
+  "YTD": { range: "ytd", interval: "1d" },
+  "1Y": { range: "1y",  interval: "1d"  },
+  "5Y": { range: "5y",  interval: "1wk" }
+};
+
+const PROXIES = [
+  u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
+  u => "https://corsproxy.io/?url=" + encodeURIComponent(u),
+  u => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u)
+];
+
+const $ = id => document.getElementById(id);
+const sectorSel = $("sector"), periodSel = $("period");
+const statusEl = $("status"), tbody = $("tbody");
+let rows = [];
+let sortKey = "pct", sortDir = -1;
+
+Object.entries(SECTORS).forEach(([k, s]) => {
+  const o = document.createElement("option");
+  o.value = k; o.textContent = s.label;
+  sectorSel.appendChild(o);
+});
+
+try {
+  const saved = JSON.parse(localStorage.getItem("sectorDash") || "{}");
+  if (saved.sector && SECTORS[saved.sector]) sectorSel.value = saved.sector;
+  if (saved.period && PERIODS[saved.period]) periodSel.value = saved.period;
+} catch (e) {}
+
+function savePrefs() {
+  localStorage.setItem("sectorDash", JSON.stringify({ sector: sectorSel.value, period: periodSel.value }));
+}
+
+function fmtPct(v) {
+  if (v === null || !isFinite(v)) return "—";
+  return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+}
+function fmtPrice(v, cur) {
+  if (v === null || !isFinite(v)) return "—";
+  const n = v >= 1000 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(4);
+  return n + (cur ? '<span class="cur">' + cur + "</span>" : "");
+}
+
+async function fetchJSON(url) {
+  let lastErr = null;
+  for (const p of PROXIES) {
+    try {
+      const r = await fetch(p(url), { headers: { "Accept": "application/json" } });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("fetch failed");
+}
+
+async function fetchChart(sym, range, interval) {
+  const url = "https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) +
+    "?range=" + range + "&interval=" + interval + "&includePrePost=false&events=div%2Csplit";
+  const j = await fetchJSON(url);
+  const res = j && j.chart && j.chart.result && j.chart.result[0];
+  if (!res) throw new Error("nessun dato per " + sym);
+  return res;
+}
+
+async function pool(items, n, fn) {
+  const results = new Array(items.length);
+  let i = 0;
+  async function worker() {
+    while (i < items.length) {
+      const idx = i++;
+      results[idx] = await fn(items[idx], idx);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+  return results;
+}
+
+function buildRow(sym, res) {
+  const meta = res.meta || {};
+  const price = meta.regularMarketPrice !== undefined ? meta.regularMarketPrice : null;
+  let startPrice, closes = [];
+  const q = res.indicators && res.indicators.quote && res.indicators.quote[0];
+  if (q && q.close) closes = q.close.filter(c => c !== null && isFinite(c));
+
+  if (PERIODS[periodSel.value].range === "1d") {
+    startPrice = meta.chartPreviousClose !== undefined ? meta.chartPreviousClose : (closes[0] !== undefined ? closes[0] : null);
+    if (closes.length && startPrice !== null) closes = [startPrice, ...closes];
+  } else {
+    startPrice = closes.length ? closes[0] : (meta.chartPreviousClose !== undefined ? meta.chartPreviousClose : null);
+  }
+
+  let pct = null, low = null, high = null;
+  if (price !== null && startPrice) pct = (price / startPrice - 1) * 100;
+  if (closes.length) {
+    low = Math.min(...closes);
+    high = Math.max(...closes);
+  }
+
+  const shortName = meta.shortName || meta.longName || meta.symbol || sym;
+
+  return {
+    symbol: sym,
+    name: shortName,
+    price: price,
+    currency: meta.currency || "",
+    pct: pct,
+    low: low,
+    high: high,
+    closes: closes.slice(-120)
+  };
+}
+
+function sparkline(closes, pct) {
+  if (!closes || closes.length < 2) return "";
+  const w = 110, h = 30, pad = 2;
+  const min = Math.min(...closes), max = Math.max(...closes);
+  const span = (max - min) || 1;
+  const pts = closes.map((c, i) => {
+    const x = pad + (i / (closes.length - 1)) * (w - 2 * pad);
+    const y = pad + (1 - (c - min) / span) * (h - 2 * pad);
+    return x.toFixed(1) + "," + y.toFixed(1);
+  }).join(" ");
+  const color = pct !== null && pct < 0 ? "#f85149" : "#3fb950";
+  return '<svg class="sparkline" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '">' +
+    '<polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="1.5"/></svg>';
+}
+
+function render() {
+  if (!rows.length) {
+    $("table").style.display = "none";
+    $("summary").style.display = "none";
+    $("empty").style.display = "block";
+    return;
+  }
+  $("empty").style.display = "none";
+  $("table").style.display = "table";
+  $("summary").style.display = "flex";
+
+  const withPct = rows.filter(r => r.pct !== null);
+  const sorted = [...rows].sort((a, b) => {
+    let av = a[sortKey], bv = b[sortKey];
+    if (typeof av === "string") { av = av.toLowerCase(); bv = String(bv).toLowerCase(); }
+    if (av === null || av === undefined) return 1;
+    if (bv === null || bv === undefined) return -1;
+    return (av > bv ? 1 : av < bv ? -1 : 0) * sortDir;
+  });
+
+  tbody.innerHTML = sorted.map(r => {
+    const cls = r.pct === null ? "" : r.pct >= 0 ? "pos" : "neg";
+    return "<tr>" +
+      '<td class="sym">' + r.symbol + "</td>" +
+      '<td><span class="name">' + r.name + "</span></td>" +
+      '<td class="num">' + fmtPrice(r.price, r.currency) + "</td>" +
+      '<td class="num ' + cls + '">' + fmtPct(r.pct) + "</td>" +
+      '<td class="num">' + fmtPrice(r.low, "") + "</td>" +
+      '<td class="num">' + fmtPrice(r.high, "") + "</td>" +
+      "<td>" + sparkline(r.closes, r.pct) + "</td>" +
+      '<td><button class="secondary" data-del="' + r.symbol + '" style="padding:3px 8px;font-size:0.75rem">✕</button></td>' +
+      "</tr>";
+  }).join("");
+
+  tbody.querySelectorAll("button[data-del]").forEach(b =>
+    b.addEventListener("click", () => {
+      rows = rows.filter(r => r.symbol !== b.dataset.del);
+      render();
+    })
+  );
+
+  document.querySelectorAll("th").forEach(th => {
+    const arrow = th.querySelector(".sort-arrow");
+    if (arrow) arrow.textContent = th.dataset.key === sortKey ? (sortDir === 1 ? "▲" : "▼") : "";
+  });
+
+  $("sumCount").textContent = rows.length;
+  if (withPct.length) {
+    const best = withPct.reduce((a, b) => (b.pct > a.pct ? b : a));
+    const worst = withPct.reduce((a, b) => (b.pct < a.pct ? b : a));
+    const avg = withPct.reduce((s, r) => s + r.pct, 0) / withPct.length;
+    $("sumBest").textContent = best.symbol + " " + fmtPct(best.pct);
+    $("sumBest").className = "value " + (best.pct >= 0 ? "pos" : "neg");
+    $("sumWorst").textContent = worst.symbol + " " + fmtPct(worst.pct);
+    $("sumWorst").className = "value " + (worst.pct >= 0 ? "pos" : "neg");
+    $("sumAvg").textContent = fmtPct(avg);
+    $("sumAvg").className = "value " + (avg >= 0 ? "pos" : "neg");
+  }
+}
+
+document.querySelectorAll("th").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.key;
+    if (!k) return;
+    if (k === sortKey) sortDir = -sortDir;
+    else { sortKey = k; sortDir = (k === "symbol" || k === "name") ? 1 : -1; }
+    render();
+  });
+});
+
+async function load() {
+  savePrefs();
+  const sector = SECTORS[sectorSel.value];
+  const period = PERIODS[periodSel.value];
+  const tickers = [...new Set(sector.tickers)];
+  const btn = $("refreshBtn");
+  btn.disabled = true;
+  btn.textContent = "Caricamento…";
+  statusEl.className = "status";
+  statusEl.textContent = "Scarico " + tickers.length + " titoli (" + sector.label + ", " + periodSel.value + ")…";
+
+  const results = await pool(tickers, 6, async (sym, idx) => {
+    try {
+      const res = await fetchChart(sym, period.range, period.interval);
+      statusEl.textContent = "Scaricati " + (idx + 1) + "/" + tickers.length + "…";
+      return buildRow(sym, res);
+    } catch (e) {
+      return { symbol: sym, name: "— non disponibile —", price: null, currency: "", pct: null, low: null, high: null, closes: [] };
+    }
+  });
+
+  rows = results;
+  const failed = results.filter(r => r.pct === null && r.price === null).length;
+  statusEl.className = failed ? "status error" : "status";
+  statusEl.textContent = failed
+    ? "Completato con " + failed + " simbolo/i non disponibile/i (ticker errato o proxy non raggiungibile)."
+    : "Dati aggiornati alle " + new Date().toLocaleTimeString("it-IT") + ".";
+  render();
+  btn.disabled = false;
+  btn.textContent = "Aggiorna dati";
+}
+
+$("refreshBtn").addEventListener("click", load);
+sectorSel.addEventListener("change", load);
+periodSel.addEventListener("change", load);
+$("addBtn").addEventListener("click", () => {
+  const input = $("addTicker");
+  const sym = input.value.trim().toUpperCase();
+  if (!sym) return;
+  if (!rows.some(r => r.symbol === sym)) {
+    SECTORS[sectorSel.value].tickers.push(sym);
+    load();
+  }
+  input.value = "";
+});
+$("addTicker").addEventListener("keydown", e => { if (e.key === "Enter") $("addBtn").click(); });
+
+load();
+</script>
+</body>
+</html>
